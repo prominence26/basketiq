@@ -13,7 +13,7 @@ echo Rscript.exe was not found. Install R, add its bin folder to PATH, or set RS
 goto failed
 
 :check_r
-"%MBA_RSCRIPT%" --vanilla -e "source('global.R', encoding='UTF-8'); assert_packages(c(MBA_PACKAGES, 'fim4r', 'visNetwork'))"
+"%MBA_RSCRIPT%" --vanilla -e "source('global.R', encoding='UTF-8'); assert_packages(c('shiny', 'bslib', 'DT', 'data.table', 'ggplot2', 'plotly', 'jsonlite', 'scales'))"
 if errorlevel 1 (
   echo R or a required package failed verification. Run scripts\install_packages.R with Rscript.
   goto failed

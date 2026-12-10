@@ -11,7 +11,8 @@ benchmark_config <- function(path = mba_path("config", "benchmark_config.yml"), 
   one_number(config$seed, "Seed", 0, .Machine$integer.max, integer = TRUE)
   one_number(config$min_length, "Minimum itemset length", 1, 10, integer = TRUE)
   one_number(config$max_length, "Maximum itemset length", config$min_length, 10, integer = TRUE)
-  one_number(config$rare_count, "Rare item count", 1, .Machine$integer.max, integer = TRUE)
+  # "auto" removes every product that cannot be frequent in any run (see safe_universe).
+  if (!identical(config$rare_count, "auto")) one_number(config$rare_count, "Rare item count", 1, .Machine$integer.max, integer = TRUE)
   one_number(config$timeout_sec, "Timeout (seconds)", .01, 86400)
   one_number(config$memory_mib, "RSS guard (MiB)", 0)
   one_number(config$dev_invoices, "Development invoice cap", 1, .Machine$integer.max, integer = TRUE)
@@ -65,6 +66,7 @@ mining_worker <- function(tx_path, method, support, min_length, max_length, mark
     peak
   })
   result$memory <- mining_memory(result$baseline, result$peak)
+  result$memory_raw <- list(baseline = result$baseline, final = result$peak)
   result
 }
 
@@ -109,6 +111,9 @@ guard_worker <- function(process, timeout_sec, memory_mib = 0, marker = NULL,
     if (inherits(result, "error")) {
       status <- "error"
       detail <- if (inherits(result$parent, "condition")) conditionMessage(result$parent) else conditionMessage(result)
+      code <- tryCatch(process$get_exit_status(), error = function(e) NA_integer_)
+      # -1073741819 is 0xC0000005, a Windows access violation inside native code.
+      if (!is.null(code) && !is.na(code) && code != 0L) detail <- sprintf("%s [exit code %d]", detail, code)
       result <- NULL
     } else if (!is.null(result$elapsed_sec) && result$elapsed_sec > timeout_sec) {
       status <- "timeout"
@@ -126,16 +131,21 @@ guard_worker <- function(process, timeout_sec, memory_mib = 0, marker = NULL,
 config_key <- function(fraction, support) sprintf("%.17g@%.17g", fraction, support)
 
 benchmark_summary <- function(runs) {
-  stat <- function(x, f) if (any(is.finite(x))) f(x[is.finite(x)]) else NA_real_
+  # Always return doubles: median() of an integer vector is an integer for odd lengths
+  # and a double for even ones, which made data.table reject the grouped result.
+  stat <- function(x, f) if (any(is.finite(x))) as.numeric(f(x[is.finite(x)])) else NA_real_
   runs[, {
     ok <- status == "success"
     time <- elapsed_sec[ok]
     memory <- peak_mib[ok]
+    added <- added_mib[ok]
     list(successful = sum(ok), attempted = sum(status != "not_run"), planned = .N,
          median_sec = stat(time, stats::median), mean_sec = stat(time, mean), sd_sec = stat(time, stats::sd),
          min_sec = stat(time, min), max_sec = stat(time, max), peak_observations = sum(is.finite(memory)),
          median_peak_mib = stat(memory, stats::median), mean_peak_mib = stat(memory, mean), sd_peak_mib = stat(memory, stats::sd),
-         min_peak_mib = stat(memory, min), max_peak_mib = stat(memory, max), itemset_count = stat(itemset_count[ok], stats::median),
+         min_peak_mib = stat(memory, min), max_peak_mib = stat(memory, max),
+         median_added_mib = stat(added, stats::median), max_added_mib = stat(added, max),
+         added_exact = sum(ok & grepl("^Exact", added_method)), itemset_count = stat(itemset_count[ok], stats::median),
          matched_speedup = stat(speedup, stats::median))
   }, by = .(fraction, support, method, algorithm)][order(fraction, -support, match(method, names(MBA_ALGORITHMS)))]
 }
@@ -198,7 +208,8 @@ run_benchmark <- function(data_path, config, directory, cancel_file = file.path(
   grid <- grid[with_fixed_seed(config$seed, sample.int(nrow(grid)))]
   grid[, `:=`(index = .I, algorithm = unname(MBA_ALGORITHMS[method]), transactions = unname(inputs$counts[as.character(fraction)]),
               status = "not_run", message = "", elapsed_sec = NA_real_, baseline_mib = NA_real_, peak_mib = NA_real_,
-              lifetime_peak_mib = NA_real_, sampled_rss_mib = NA_real_, memory_method = NA_character_, itemset_count = NA_integer_, speedup = NA_real_)]
+              lifetime_peak_mib = NA_real_, sampled_rss_mib = NA_real_, memory_method = NA_character_, added_mib = NA_real_, added_upper_mib = NA_real_,
+              added_method = NA_character_, attempts = 0L, first_error = "", itemset_count = NA_integer_, speedup = NA_real_)]
   grid[, minimum_count := vapply(seq_len(.N), function(i) minimum_count(support[[i]], transactions[[i]]), integer(1))]
   results <- vector("list", nrow(grid))
   write_json(list(workbook_sha256 = data$checksum, data_id = data$id, configuration = config, hardware = hardware,
@@ -211,18 +222,29 @@ run_benchmark <- function(data_path, config, directory, cancel_file = file.path(
     message(msg)
     marker <- tempfile("mining-start-", tmpdir = directory)
     log <- file.path(directory, sprintf("worker-%03d.log", i))
-    measured <- tryCatch({
-      process <- start_worker("mining_worker", list(unname(inputs$paths[[as.character(row$fraction)]]), row$method, row$support,
-                                                    config$min_length, config$max_length, marker), log)
-      guard_worker(process, config$timeout_sec, config$memory_mib, marker, cancelled)
-    }, error = function(e) list(status = "error", message = conditionMessage(e), sampled_rss_mib = NA_real_))
-    unlink(c(marker, paste0(marker, ".ended")))
+    # A worker that crashes is retried once in a fresh process; both attempts are recorded.
+    failures <- character()
+    for (attempt in 1:2) {
+      measured <- tryCatch({
+        process <- start_worker("mining_worker", list(unname(inputs$paths[[as.character(row$fraction)]]), row$method, row$support,
+                                                      config$min_length, config$max_length, marker), log)
+        guard_worker(process, config$timeout_sec, config$memory_mib, marker, cancelled)
+      }, error = function(e) list(status = "error", message = conditionMessage(e), sampled_rss_mib = NA_real_))
+      unlink(c(marker, paste0(marker, ".ended")))
+      if (measured$status != "error" || cancelled()) break
+      failures <- c(failures, measured$message)
+      if (attempt == 1L) message("  error — ", measured$message, "; retrying once")
+    }
+    grid[i, `:=`(attempts = attempt, first_error = if (length(failures)) failures[[1L]] else "")]
     grid[i, `:=`(status = measured$status, message = measured$message, sampled_rss_mib = measured$sampled_rss_mib)]
     if (measured$status == "success") {
       run <- measured$result
       results[i] <- list(run$itemsets)
+      added <- attributable_memory(run$memory_raw$baseline, run$memory_raw$final, measured$sampled_rss_mib)
       grid[i, `:=`(elapsed_sec = run$elapsed_sec, baseline_mib = run$memory$baseline_mib, peak_mib = run$memory$peak_mib,
-                   lifetime_peak_mib = run$memory$lifetime_peak_mib, memory_method = run$memory$method, itemset_count = nrow(run$itemsets))]
+                   lifetime_peak_mib = run$memory$lifetime_peak_mib, memory_method = run$memory$method,
+                   added_mib = added$added_mib, added_upper_mib = added$added_upper_mib, added_method = added$added_method,
+                   itemset_count = nrow(run$itemsets))]
       publish_rds(run$itemsets, file.path(directory, "frequent_itemsets", sprintf("%03d.rds", i)))
     }
     message("  ", measured$status, if (nzchar(measured$message)) paste0(" \u2014 ", measured$message))

@@ -14,26 +14,30 @@ mine_itemsets <- function(tx, method, support, min_length = 1L, max_length = 3L,
   one_number(min_length, "Minimum itemset length", 1, .Machine$integer.max, integer = TRUE)
   one_number(max_length, "Maximum itemset length", min_length, .Machine$integer.max, integer = TRUE)
   miner <- backend_method(method)
+  # Shared setup, kept outside the timed window: every algorithm gets identical input.
+  # Items are passed as text labels. fim4r 1.8 on Windows crashed (access violation)
+  # in about 4% of runs when given integer item codes, and never with text labels.
+  labels <- arules::itemLabels(tx)
+  encoded <- arules::LIST(tx, decode = TRUE)
+  # An isolated sentinel encodes empty rows without co-occurring with any product.
+  # Stock codes never start with ".", so this label cannot collide with a product.
+  sentinel <- ".empty-basket"
+  encoded[lengths(encoded) == 0L] <- list(sentinel)
   gc(verbose = FALSE)
   baseline <- before()
   started <- Sys.time()
-  encoded <- arules::LIST(tx, decode = FALSE)
-  labels <- arules::itemLabels(tx)
-  # An isolated numeric sentinel encodes empty rows without co-occurring with any product.
-  sentinel <- length(labels) + 1L
-  encoded[lengths(encoded) == 0L] <- list(sentinel)
   raw <- miner(tracts = encoded, target = "frequent", supp = -as.double(count),
                zmin = min_length, zmax = max_length, report = "a")
   elapsed <- as.numeric(difftime(Sys.time(), started, units = "secs"))
   peak <- after()
   if (!is.finite(elapsed) || elapsed < 0) stop("Wall-clock time was invalid during this run.")
-  items <- lapply(raw, `[[`, 1L)
+  items <- lapply(raw, function(row) as.character(row[[1L]]))
   counts <- vapply(raw, function(row) as.numeric(row[[2L]][[1L]]), numeric(1))
   sizes <- lengths(items)
-  known <- vapply(items, function(ids) all(ids >= 1L & ids <= length(labels)), logical(1))
+  known <- vapply(items, function(ids) all(ids %in% labels), logical(1))
   if (any(!is.finite(counts) | counts != floor(counts) | counts > length(tx))) stop("Invalid backend support counts.")
   keep <- known & sizes >= min_length & sizes <= max_length & counts >= count
-  items <- lapply(items[keep], function(ids) sort(labels[ids], method = "radix"))
+  items <- lapply(items[keep], function(ids) sort(ids, method = "radix"))
   keys <- vapply(items, key_for, character(1))
   if (anyDuplicated(keys)) stop("The backend returned duplicate itemsets.")
   index <- order(keys, method = "radix")

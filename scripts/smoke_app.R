@@ -1,5 +1,5 @@
 source("global.R", encoding = "UTF-8")
-assert_packages(c(MBA_PACKAGES, "fim4r", "visNetwork", "curl", "httpuv"))
+assert_packages(c("shiny", "bslib", "DT", "data.table", "ggplot2", "plotly", "jsonlite", "scales", "callr", "curl", "httpuv"))
 port <- httpuv::randomPort()
 log <- tempfile(fileext = ".log")
 server <- callr::r_bg(function(path, libraries, port) {
@@ -21,14 +21,15 @@ tryCatch({
     stop("Shiny did not return HTTP 200. Worker output: ", paste(readLines(log, warn = FALSE), collapse = "\n"))
   }
   html <- rawToChar(response$content)
-  ids <- paste0('id="nav_', c("overview", "dataset", "basket", "rules", "recommendations", "bundles", "insights",
-      "mining", "comparison", "scale", "verify", "holdout", "history", "exports", "settings", "methodology"), '"')
-  stopifnot(all(vapply(ids, grepl, logical(1), x = html, fixed = TRUE)))
+  pages <- c("overview", "recommendations", "benchmark", "validation")
+  stopifnot(all(vapply(paste0('id="nav_', pages, '"'), grepl, logical(1), x = html, fixed = TRUE)),
+            lengths(regmatches(html, gregexpr('id="nav_', html, fixed = TRUE))) == length(pages),
+            !grepl('type="file"', html, fixed = TRUE))
   css <- curl::curl_fetch_memory(paste0(endpoint, "/styles.css"))
   stopifnot(css$status_code == 200L, grepl("--iq-surface", rawToChar(css$content), fixed = TRUE))
   js <- curl::curl_fetch_memory(paste0(endpoint, "/basketiq.js"))
   stopifnot(js$status_code == 200L, grepl("basketiq-theme", rawToChar(js$content), fixed = TRUE))
-  cat("Shiny returned HTTP 200, all sixteen BasketIQ pages, CSS, and navigation JavaScript.\n")
+  cat("Shiny returned HTTP 200, the four BasketIQ pages, no upload field, CSS, and navigation JavaScript.\n")
 }, finally = {
   if (server$is_alive()) server$kill()
   unlink(log)

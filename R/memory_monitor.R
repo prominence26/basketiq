@@ -28,3 +28,25 @@ mining_memory <- function(baseline, final) {
        method = if (known && isTRUE(baseline[["reset"]] == 1)) "Reset OS high-water mark" else
          if (known) "OS process high-water mark established in interval" else "Mining high-water mark unavailable")
 }
+
+# Memory one algorithm adds on top of the worker's own footprint (R, packages, the
+# loaded baskets), in MiB. Windows cannot reset a process's peak, so:
+# - if the OS peak rose while mining, that new peak came from the mining call and
+#   "added" is exact (peak minus the memory in use just before mining);
+# - otherwise mining stayed under the setup peak, and "added" is the highest value
+#   seen (parent samples every 25 ms, plus the reading right after mining), with the
+#   setup peak as an upper bound.
+attributable_memory <- function(baseline, final, sampled_mib = NA_real_) {
+  mib <- function(x) unname(x) / 2^20
+  empty <- list(added_mib = NA_real_, added_upper_mib = NA_real_, added_method = "Unavailable")
+  if (is.null(baseline) || is.null(final)) return(empty)
+  before <- mib(baseline[["rss"]])
+  if (!all(is.finite(c(before, baseline[["hwm"]], final[["hwm"]])))) return(empty)
+  if (isTRUE(baseline[["reset"]] == 1) || final[["hwm"]] > baseline[["hwm"]]) {
+    added <- max(0, mib(final[["hwm"]]) - before)
+    return(list(added_mib = added, added_upper_mib = added, added_method = "Exact: OS peak rose during mining"))
+  }
+  seen <- max(c(mib(final[["rss"]]), sampled_mib), na.rm = TRUE)
+  list(added_mib = max(0, seen - before), added_upper_mib = max(0, mib(baseline[["hwm"]]) - before),
+       added_method = "Sampled: mining stayed below the setup peak")
+}

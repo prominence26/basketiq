@@ -1,0 +1,10 @@
+step,removed,remaining
+"Original invoice lines",0,1067371
+"Missing invoice timestamp",0,1067371
+"Outside worksheet's exclusive date window",22523,1044848
+"Cancellation prefix",19165,1025683
+"Invalid quantity",3393,1022290
+"Invalid identifiers",40,1022250
+"Non-merchandise",4598,1017652
+"Missing description",1608,1016044
+"Duplicate invoice-product entries",23097,992947

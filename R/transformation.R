@@ -32,13 +32,20 @@ transaction_stats <- function(tx) {
        empty = sum(sizes == 0L))
 }
 
-safe_universe <- function(lines, invoice_sets, supports, rare_count) {
-  # Every subset count is bounded by the count in the largest nested sample.
+# Rare-item filter. A product can only appear in a frequent itemset if it is itself
+# frequent. Subsets are nested, so a product's basket count in any subset is at most
+# its count in the largest one. The smallest minimum count across all runs (lowest
+# support on the smallest subset) is therefore a lossless cut-off: a product below it
+# in the largest subset can never be frequent in any run. "auto" uses exactly that
+# cut-off; a number is capped at it so the filter can never change a mining result.
+safe_universe <- function(lines, invoice_sets, supports, rare_count = "auto") {
   selected <- invoice_sets[[which.max(lengths(invoice_sets))]]
   bound <- min(vapply(lengths(invoice_sets), function(n) minimum_count(min(supports), n), integer(1)))
-  effective <- min(rare_count, bound)
+  effective <- if (identical(rare_count, "auto")) bound else min(as.integer(rare_count), bound)
   frequency <- lines[invoice %in% selected, .N, by = stock_code]
-  list(items = sort(frequency[N >= effective, stock_code], method = "radix"), requested = rare_count, effective = effective, safe_max = bound)
+  kept <- sort(frequency[N >= effective, stock_code], method = "radix")
+  list(items = kept, requested = rare_count, effective = effective, safe_max = bound,
+       products_before = nrow(frequency), products_after = length(kept))
 }
 
 transaction_inputs <- function(data, configuration) {

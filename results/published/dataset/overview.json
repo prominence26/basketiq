@@ -1,0 +1,39 @@
+{
+  "source": "https://doi.org/10.24432/C5CG6D",
+  "raw": {
+    "lines": 1067371,
+    "invoices": 53628,
+    "products": 5304,
+    "customers": 5942,
+    "countries": 43,
+    "start": "2009-12-01 07:45:00",
+    "end": "2011-12-09 12:50:00",
+    "cancellation_rows": 19494,
+    "cancelled_invoices": 8292,
+    "mean_lines": 19.903240844335
+  },
+  "baskets": 39734,
+  "products": 4727,
+  "lines": 992947,
+  "median_basket": 15,
+  "periods": [
+    {
+      "period": "training",
+      "start_raw": "2009-12-01 07:45:00",
+      "end_raw": "2010-12-09 20:01:00",
+      "invoice_lines_raw": 525461,
+      "start_selected": "2009-12-01 07:45:00",
+      "end_selected": "2010-11-30 19:35:00",
+      "invoice_lines_selected": 502938
+    },
+    {
+      "period": "holdout",
+      "start_raw": "2010-12-01 08:26:00",
+      "end_raw": "2011-12-09 12:50:00",
+      "invoice_lines_raw": 541910,
+      "start_selected": "2010-12-01 08:26:00",
+      "end_selected": "2011-12-09 12:50:00",
+      "invoice_lines_selected": 541910
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "stable": 758,
+  "total": 883,
+  "rate": 0.858437146092865,
+  "criteria": {
+    "support": 0.005,
+    "confidence": 0.3,
+    "lift": 1
+  },
+  "training_stats": {
+    "transactions": 19796,
+    "items": 4073,
+    "average": 24.001161850879,
+    "median": 15,
+    "maximum": 577,
+    "density": 0.00589274781509427,
+    "empty": 0
+  },
+  "holdout_stats": {
+    "transactions": 19938,
+    "items": 4073,
+    "average": 20.9976928478283,
+    "median": 12,
+    "maximum": 822,
+    "density": 0.00515533828819746,
+    "empty": 735
+  },
+  "dates": [
+    {
+      "period": "training",
+      "start_raw": "2009-12-01 07:45:00",
+      "end_raw": "2010-12-09 20:01:00",
+      "invoice_lines_raw": 525461,
+      "start_selected": "2009-12-01 07:45:00",
+      "end_selected": "2010-11-30 19:35:00",
+      "invoice_lines_selected": 502938
+    },
+    {
+      "period": "holdout",
+      "start_raw": "2010-12-01 08:26:00",
+      "end_raw": "2011-12-09 12:50:00",
+      "invoice_lines_raw": 541910,
+      "start_selected": "2010-12-01 08:26:00",
+      "end_selected": "2011-12-09 12:50:00",
+      "invoice_lines_selected": 541910
+    }
+  ],
+  "rule_filters": {
+    "support": 0,
+    "confidence": 0.3,
+    "lift": 1,
+    "count": 1,
+    "min_length": 2,
+    "max_length": 3,
+    "single_rhs": true,
+    "redundant": false
+  },
+  "support": 0.01,
+  "mode": "research",
+  "data_id": "56aa8c1c8ab214469d9f060db0fdd1dc7f4b2a351178e607df870e313e821c59",
+  "discovery": "D:/Projects/DM/basketiq/results/holdout/research/20261209T152823.537461-46176/discovery/result.rds"
+}

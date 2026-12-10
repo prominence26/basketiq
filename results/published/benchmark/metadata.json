@@ -1,0 +1,56 @@
+{
+  "workbook_sha256": "17c3675c63fb65e96d6b795740301ff53cdde3ec3f296ea3646eb415d86d7489",
+  "data_id": "56aa8c1c8ab214469d9f060db0fdd1dc7f4b2a351178e607df870e313e821c59",
+  "configuration": {
+    "fractions": [0.25, 0.5, 0.75, 1],
+    "supports": [0.05, 0.02, 0.01, 0.005],
+    "repetitions": 5,
+    "seed": 502,
+    "min_length": 1,
+    "max_length": 3,
+    "rare_count": "auto",
+    "timeout_sec": 60,
+    "memory_mib": 0,
+    "mode": "research",
+    "dev_invoices": 1200,
+    "algorithms": ["apriori", "eclat", "fpgrowth", "relim", "sam"]
+  },
+  "hardware": {
+    "os": "Windows 10 x64 build 26100 x86-64",
+    "cpu": "12th Gen Intel(R) Core(TM) i7-1255U",
+    "ram_gib": 15.7178268432617,
+    "logical_cores": 12,
+    "mining_threads": 1,
+    "R": "R version 4.6.0 (2026-04-24 ucrt)",
+    "packages": {
+      "arules": "1.7.15",
+      "arulesViz": "1.5.4",
+      "bslib": "0.12.0",
+      "callr": "3.8.0",
+      "data.table": "1.18.6.1",
+      "digest": "0.6.39",
+      "dplyr": "1.2.1",
+      "DT": "0.34.0",
+      "ggplot2": "4.0.3",
+      "jsonlite": "2.0.0",
+      "Matrix": "1.7.5",
+      "plotly": "4.12.1",
+      "ps": "1.9.3",
+      "readxl": "1.5.0.1",
+      "scales": "1.4.0",
+      "shiny": "1.15.0",
+      "yaml": "2.3.12",
+      "fim4r": "1.8",
+      "renv": "1.3.1",
+      "testthat": "3.3.2"
+    }
+  },
+  "filter": {
+    "requested": "auto",
+    "effective": 50,
+    "safe_max": 50,
+    "products_before": 4727,
+    "products_after": 2973
+  },
+  "seed": 502
+}

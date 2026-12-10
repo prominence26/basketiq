@@ -129,109 +129,26 @@ docker run --rm -p 127.0.0.1:10000:10000 -v basketiq-state:/var/lib/basketiq bas
 Open [http://127.0.0.1:10000](http://127.0.0.1:10000). Building the source checkout without a seed starts the app with an empty dataset. Use **Dataset Explorer → Prepare dataset** to download the workbook.
 
 
-## BasketIQ workspace
+## BasketIQ demo app
 
-BasketIQ is the Shiny interface for this research project. Use the workspace, measured job, and verified configuration selectors above the main content to control which saved results the analytical pages use. The app opens the latest matching research job when one is available.
+BasketIQ is the Shiny demo for this project. It has four pages and only reads the small, git-tracked files in `results/published/`. It never mines, uploads or writes anything, so every visitor gets their own session and the app can be hosted as is.
 
-| Area | Pages |
+| Page | What it shows |
 | --- | --- |
-| Workspace | Overview and Dataset Explorer |
-| Retail Intelligence | Market Basket Analysis, Association Rules, Product Recommendations, Product Bundles, and Business Insights |
-| Research Lab | Mining Lab, Algorithm Comparison, Scalability Analysis, Itemset Verification, and Hold-out Validation |
-| System | Experiment History, Export Reports, Settings, and Methodology |
+| Overview | The problem, dataset numbers (baskets, products, date range), the KDD steps and the cleaning steps |
+| Product Recommendations | Pick a product by name and see what is bought with it, ranked by confidence, lift or baskets together |
+| Algorithm Benchmark | Speed, memory and scalability (25% to 100% of the data) of Apriori, ECLAT, FP-Growth, RElim and SaM |
+| Rule Validation | Rules found in 2009-10, frozen, and checked on 2010-11 |
 
-Use the header to collapse the sidebar, find a page with Ctrl+K, switch themes, or open exports. The browser stores theme and sidebar preferences. The product name, tagline, and logo path are configured in `config/branding.R`.
+The header has a dark-mode toggle; the browser remembers it. The product name, tagline and logo path are configured in `config/branding.R`.
 
-Market Basket Analysis filters the active verified result. Selecting a date range recounts the saved candidate itemsets and rules on matching archived baskets. Discovery of additional itemsets requires a mining run. Dataset Explorer sends table pages to the browser on demand. The full raw table loads on request when the matching workbook is available locally.
-
-Mining Lab saves named configurations under `.runtime/presets`. Experiment History uses labels alongside the measured jobs and moves a confirmed deletion into the corresponding `.trash` directory under the local results workspace. Reopening an archived result depends on its original dataset and supporting cache files. Related file paths from earlier jobs can still refer to the original project directory.
-
-Export Reports supports configurable HTML reports, the full Markdown research summary, CSV tables, and PNG figures. SVG chart export uses Cairo when available. Excel export appears when the optional `writexl` package is installed.
-
-
-## Architecture and KDD workflow
-
-| Stage | Implementation |
-| --- | --- |
-| Selection | `data_loader.R` reads both sheets and normalizes column aliases. Header types preserve identifiers and parse Excel dates. Entire valid invoices are selected in a fixed seeded order. The 25%, 50%, 75% and 100% subsets use nested prefixes of that order. |
-| Preprocessing | `preprocessing.R` audits the date split, applies ordered cleaning rules and deduplicates invoice–StockCode pairs. It retains rows with missing Customer ID and resolves label variation using the most frequent normalized description and a deterministic tie-break. |
-| Transformation | `transformation.R` creates binary sparse `arules` transactions and a consistent per-grid item universe. The project hashes the workbook, cleaning policy, invoice IDs and sparse conversion code for cache reuse. |
-| Data mining | `mining_engine.R`, `memory_monitor.R` and `benchmarking.R` run isolated fim4r workers and compare canonical sorted itemsets and absolute supports against Apriori. |
-| Interpretation and evaluation | `rule_analysis.R` builds rules from fully validated itemsets, evaluates frozen rules in the hold-out period, and generates evidence-based recommendations. `presentation.R` builds comparison views, charts and research summaries. |
-
-### Data cleaning and temporal split
-
-Both raw sheets are read. `Year 2009-2010` runs from December 1, 2009 to December 9, 2010, and `Year 2010-2011` starts December 1, 2010. The fixed boundary is **December 1, 2010 at 00:00** in workbook clock time. Discovery uses earlier timestamps from the first sheet. Hold-out uses timestamps on or after the boundary from the second sheet. The first sheet loses 22,523 rows from the overlapping interval. Date values retain their workbook wall-clock meaning and are represented as UTC without a time-zone shift. An invoice remaining in both periods fails preparation. The pooled experiment uses the two exclusive windows, so duplicate overlap cannot increase its support counts.
-
-Cleaning attributes each removal to the first applicable stage in `config/settings.R`. It removes missing timestamps and out-of-window lines, cancellations by prefix, nonpositive or nonfinite quantities, invalid IDs, non-merchandise, missing descriptions and duplicate basket entries. The source code inspection distinguished postage (`POST`, `DOT`), carriage (`C2`), discounts (`D`), samples (`S`), manual items or adjustments (`M`, `B`, `ADJUST`), bank or marketplace charges and gift vouchers. Observed `DCGS` product codes and the `PADS` merchandise code are retained alongside five-digit merchandise codes with optional suffixes. A configurable denylist, product format and administrative-description filter govern exclusions. Review the emitted excluded-code inventory when changing policy. Product descriptions are presentation labels. Similar descriptions do not merge distinct StockCodes.
-
-### Sparse encoding and support
-
-The minimum support is a proportion. On `N` invoices, the minimum joint count is `ceiling(support × N)` with a floating-point tolerance at integral boundaries. All five native wrappers receive that count through `supp = -count`, `target = "frequent"`, the same `zmin` and `zmax`, and `report = "a"` for absolute counts. The project uses the `arules` integer transaction representation with the verified direct fim4r entry points. This avoids relative-threshold rounding and conversion of fractions back to counts.
-
-The rare-count setting defaults to `1`. Its effective value is capped at the smallest support count tested anywhere in the grid. Items are filtered once using counts from the largest selected nested sample, so a discarded item cannot meet support in any smaller sample. Empty baskets keep their invoice rows. A reserved item ID appears only in empty baskets on the native interface and is excluded from canonical itemsets. Hold-out constructs the candidate item universe from training alone and includes all valid hold-out invoices in the denominator.
-
-## Reproduce the research
+To refresh what the app shows after new lab runs, run the benchmark and hold-out scripts, then publish:
 
 ```powershell
-# Bounded smoke experiment on 1,200 actual invoices
-Rscript scripts/run_benchmarks.R config/smoke_config.yml
-
-# Reproduce the bounded pilot on 25% and 100% of valid invoices
-Rscript scripts/run_benchmarks.R config/pilot_config.yml
-
-# Optional full experimental grid after reviewing configured limits
-Rscript scripts/run_benchmarks.R config/benchmark_config.yml
-
-# Full training-period discovery and second-period evaluation
-Rscript scripts/run_holdout_validation.R config/holdout_config.yml
-
-# Write a Markdown research report using the latest stored research jobs
-Rscript scripts/generate_report.R
+& "C:\Program Files\R\R-4.6.0\bin\Rscript.exe" scripts/publish_results.R
 ```
 
-The default benchmark grid uses all five algorithms, four invoice fractions, four support levels (5%, 2%, 1%, 0.5%) and three repetitions, for 240 planned runs. Adjust the YAML or select a smaller grid in the Mining Lab. Use `--development` to select a capped sample from the real data and `--force` to run again when matching results exist. The CLI accepts a custom YAML path. The default bounds are itemset lengths 1–3, one isolated mining worker at a time, and 60 seconds of mining per method. A memory limit is optional. Expensive work starts only on command or button press.
-
-Wall-clock timing covers the common `arules` list conversion, empty basket encoding and native fim4r call, including construction of the native return value. It excludes process startup, dataset I/O, cleaning, final canonicalization, correctness checks, rule induction, result serialization and visualization. Execution order is randomized with a fixed seed. A speedup pairs same-fraction, same-support and same-repetition successful runs and divides Apriori's elapsed time by the candidate's elapsed time. Zero-duration and failed measurements produce no speedup. Runtime aggregates use successful runs and show how many runs were planned and attempted.
-
-Peak memory is the operating system's process resident-memory high-water mark in the mining interval, including native allocations. On Windows, the worker records baseline working set and the process lifetime peak. The mining interval gets an exact peak if it established a new high-water mark, or if the initial working set was already at the process peak. Linux attempts to reset its resident high-water mark at the interval boundary. Other cases show mining peak as unavailable. Sampled RSS and lifetime peak are stored separately. A configurable RSS polling guard is best effort and checks observed lifetime peaks when available. Worker timeouts, cancellations and failures remain in the run table.
-
-### Correctness, rules and validation
-
-Open **Algorithm comparison → Correctness** for missing or additional itemsets, count mismatches and repetition-level outcomes. A configuration unlocks shared rules only if all five methods complete and match, and Apriori stays consistent across repetitions. The project sorts identifiers inside each set and checks exact integer counts. Any differences are saved as a separate diagnostic table.
-
-The shared result generates rules once per verified configuration. Nonempty antecedents and consequents are represented as `arules` rules. A rule's support is `P(A∪B)`, confidence is `P(A∪B)/P(A)`, lift is `confidence/P(B)`, leverage is `P(A∪B) − P(A)P(B)`, and conviction is `(1−P(B))/(1−confidence)`. Joint count is the number of baskets containing every item in the rule. Confidence 1 can produce infinite conviction. `0/0` is undefined. The Rule Explorer supports threshold, length, product, ranking, consequent and redundancy filters.
-
-Hold-out discovery mines only the earlier period. Its default filters keep rules at least 30% confident and with lift above 1, using a 1% mining support. The frozen rules are tested against the entire later period. Default stability requires both sides to occur, hold-out support of at least 0.5%, confidence of at least 30%, and lift above 1. Absent sides are reported separately and remain in the stability-rate denominator. The rules, criteria, original and reevaluated metrics are stored in the hold-out job directory.
-
-### Recommendations and export
-
-Select a verified job configuration in the sidebar, then open Product Recommendations and search by description or StockCode. Single-product mode requires an exact one-product antecedent. Basket mode permits matching complete antecedents contained in the basket, excludes products already selected, and deduplicates consequent items. Tables display the supporting rule and observed confidence. Business Insights ranks measured candidate bundles and algorithm options from available evidence.
-
-Use the page-level CSV buttons for measured runs, summary statistics, correctness, itemsets, rules, hold-out outcomes and product recommendations. Chart cards export PNG, and Overview exports a Markdown research report. All individual mining runs and their itemsets are persisted under `results/benchmarks/<workspace>/<job>/`. Relevant files include `runs.csv`, `summary.csv`, `correctness.csv`, `metadata.json`, `result.rds`, worker logs, itemset RDS files and rule CSVs. Hold-out jobs have a separate directory. Development and research workspaces have independent result histories.
-
-## Tests and troubleshooting
-
-```powershell
-Rscript scripts/run_tests.R
-Rscript scripts/smoke_app.R
-```
-
-The fixtures are synthetic tests with hand-computable answers. The tests check every native miner, exact support, empty baskets, cleaning reconciliation, sampling, metrics, temporal validation, recommendation matching and worker timeouts. The real-workbook test verifies the official row counts, date type and source fingerprint when the workbook is present. The Shiny smoke test starts a local server and verifies the HTTP response, all sixteen workspace pages, the design stylesheet, and the navigation script. The separate data smoke configuration exercises actual UCI baskets from preparation through rules and exports.
-
-| Symptom | Check |
-| --- | --- |
-| `Rscript` is missing | Use `RSCRIPT_EXE`, add the R `bin` folder to PATH, or launch from an RStudio project working directory. |
-| A CRAN package is unavailable | Check your R version, retry another mirror or restore the lockfile. |
-| `fim4r` cannot load | Check matching Rtools, reinstall from the documented source archive and inspect `scripts/install_packages.R` output. Algorithms require this package. |
-| Workbook download failed | Open the UCI dataset page, extract its XLSX, and run manual preparation. |
-| No itemsets or rules | Check the successful run, selected verified configuration, minimum support and rule filters. A job with incomplete correctness records has no shared rules. |
-| Mining peak is unavailable | View baseline, sampled RSS, and lifetime peak separately in the individual run table. The mining peak column requires an attributable OS high-water mark. |
-| Worker limits are exceeded | Inspect its status and log. Run a separately labeled, smaller or higher-support configuration if needed. |
-
-## Research limitations
-
-This is an observational analysis of one retailer. Giftware seasonality, assortment changes, repeat or wholesale orders, code quality and very sparse relationships can affect results. A confidence value describes the observed matching baskets. Bundles and placements should be evaluated in retail experiments. Inventory suggestions use joint demand as evidence for coordination. The project has no demand forecasting model. Runtime and memory results depend on the laptop, R and package versions, competing processes, itemset bounds, support, and the number of repetitions.
+This writes `results/published/benchmark/`, `dataset/`, `recommendations/` (one-product rules from 100% of the data at the lowest support, with product names) and `holdout/`.
 
 ## Project layout
 
@@ -239,11 +156,12 @@ This is an observational analysis of one retailer. Giftware seasonality, assortm
 app.R, global.R, start_app.bat    Shiny entry points
 config/                          Cleaning, default grid, smoke, and hold-out settings
 R/                               Data, mining, evaluation, rule, and reporting functions
-modules/                         BasketIQ shell, shared components, and workspace modules
+modules/                         BasketIQ shell, shared helpers, and the four page modules
 scripts/                         Setup, preparation, CLI experiments, tests, and report
 tests/testthat/                  Unit and integration tests
 data/{raw,processed,transactions}/
 results/{benchmarks,holdout,charts,reports}/
+results/published/                Small result files the demo app reads (tracked by git)
 www/                             Dashboard styles, navigation script, and SVG brand mark
 renv.lock                        Recorded R dependencies
 ```

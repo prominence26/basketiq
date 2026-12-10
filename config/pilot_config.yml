@@ -4,7 +4,7 @@ repetitions: 3
 seed: 502
 min_length: 1
 max_length: 3
-rare_count: 1
+rare_count: auto   # drop products that cannot be frequent in any run (lossless)
 timeout_sec: 30
 memory_mib: 1536
 mode: research
