@@ -18,7 +18,7 @@
     const receipt = root?.querySelector(".iq-receipt");
     if (!receipt) return;
     const figure = receipt.querySelector(".iq-receipt-top-figure");
-    const target = parseInt(figure?.textContent, 10);
+    const target = figure?.textContent.endsWith("%") ? parseInt(figure.textContent, 10) : NaN; // only percentages count up
     if (figure && Number.isFinite(target)) {
       const counter = { value: 0 };
       gsap.to(counter, { value: target, duration: .9, ease, onUpdate: () => { figure.textContent = Math.round(counter.value) + "%"; } });

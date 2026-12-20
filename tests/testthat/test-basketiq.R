@@ -48,6 +48,13 @@ test_that("every page renders from the published results without errors", {
     expect_true(all(diff(matches()$confidence) <= 0))
     expect_match(as.character(output$receipt$html), "Jumbo Bag Red Retrospot")
     expect_match(as.character(output$receipt$html), "64%")
+    session$setInputs(rank = "lift", min_orders = 300)
+    expect_true(all(diff(matches()$lift) <= 0) && all(matches()$baskets_together >= 300))
+    pair <- p$rules[pair == TRUE][1L]
+    skip_if(is.na(pair$product_code), "No two-product rules published")
+    codes <- strsplit(pair$product_code, "|", fixed = TRUE)[[1L]]
+    session$setInputs(product = codes[[2L]], second = codes[[1L]], min_orders = 0) # order must not matter
+    expect_true(nrow(matches()) > 0 && all(matches()$product_code == pair$product_code))
   })
   shiny::testServer(env$mod_benchmark_server, args = list(published = p), {
     theme(session)
@@ -55,6 +62,9 @@ test_that("every page renders from the published results without errors", {
     expect_match(as.character(output$answer$html), "ECLAT")
     expect_match(as.character(output$ranking$html), "SaM")
     expect_true(length(output$scale) > 0)
+    session$setInputs(support = "0.05")
+    expect_equal(full()$itemset_count[[1L]], 29L)
+    expect_match(as.character(output$answer$html), "noise")
   })
   shiny::testServer(env$mod_validation_server, args = list(published = p), {
     theme(session)

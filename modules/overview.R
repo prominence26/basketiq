@@ -32,7 +32,7 @@ mod_overview_server <- function(id, published) {
     d <- published$dataset
     rules <- published$rules
     # The featured example is the strongest common pair in the data, not a made-up one.
-    example <- rules[confidence >= .6][order(-baskets_together)][1L]
+    example <- rules[!pair & confidence >= .6][order(-baskets_together)][1L]
     full <- published$summary[fraction == 1 & support == min(support)][order(median_sec)]
     held <- published$holdout[, mean(result == "Held up")]
 

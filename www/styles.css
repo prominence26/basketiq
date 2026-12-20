@@ -430,3 +430,20 @@ table.dataTable tbody tr:hover>* { box-shadow:inset 0 0 0 9999px var(--iq-muted)
 :root[data-iq-theme="dark"] .iq-receipt,:root[data-iq-theme="dark"] .iq-receipt::after { background-color:#1f1f23; }
 :root[data-iq-theme="dark"] .iq-receipt::after { background:linear-gradient(-45deg,transparent 4px,#1f1f23 0) 0 0/12px 8px, linear-gradient(45deg,transparent 4px,#1f1f23 0) 0 0/12px 8px; }
 .iq-howto-card { background:var(--iq-muted); border-color:var(--iq-line-strong); }
+/* Shown in a chart box until plotly draws into it (the first load on the free host can take a few seconds). */
+.plotly.html-widget-output:empty::before { content:"Loading chart…"; display:flex; align-items:center; justify-content:center; height:100%; color:var(--iq-faint); font-size:14px; }
+.iq-footer { max-width:var(--iq-page); margin:0 auto; padding:24px 24px 40px; border-top:1px solid var(--iq-line); }
+.iq-footer nav { display:flex; flex-wrap:wrap; gap:8px 24px; font-size:14px; }
+.iq-footer a { color:var(--iq-secondary); }
+.iq-footer a:hover { color:var(--iq-text); }
+.iq-picker-second { margin-top:16px; }
+.iq-picker-second .control-label { position:static; width:auto; height:auto; overflow:visible; clip:auto; display:block; margin:0 0 6px; font-size:14px; color:var(--iq-secondary); }
+.iq-picker-second .selectize-input { min-height:48px; padding:12px 16px; font-size:15px; }
+.iq-rec-controls { margin:4px 0 16px; }
+.iq-rec-controls .form-group { max-width:none; }
+@media(max-width:640px) { .iq-main { padding-bottom:24px; } .iq-footer { padding-bottom:calc(96px + env(safe-area-inset-bottom)); } }
+.selectize-control.form-control { background:transparent!important; } /* the wrapper is square and showed behind the rounded box */
+/* Dark mode: the slider and the checked radio came out black on black */
+:root[data-iq-theme="dark"] .irs.irs--shiny :is(.irs-handle,.irs-bar,.irs-single) { background:var(--iq-text); color:var(--iq-bg); }
+:root[data-iq-theme="dark"] .irs.irs--shiny .irs-line { background:var(--iq-line-strong); }
+:root[data-iq-theme="dark"] .shiny-input-container input[type="radio"]:checked { background-color:var(--iq-surface); border-color:var(--iq-text); }

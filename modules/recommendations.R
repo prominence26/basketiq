@@ -1,3 +1,5 @@
+IQ_RANKS <- c("How often" = "confidence", "Times more than chance" = "lift", "Most orders" = "baskets_together")
+
 mod_recommendations_ui <- function(id) {
   ns <- shiny::NS(id)
   shiny::tagList(
@@ -9,6 +11,12 @@ mod_recommendations_ui <- function(id) {
           shiny::selectizeInput(ns("product"), "Product", choices = NULL, width = "100%",
             options = list(placeholder = "Search, e.g. lunch bag"))),
         shiny::uiOutput(ns("popular")),
+        shiny::div(class = "iq-picker iq-picker-second",
+          shiny::selectizeInput(ns("second"), "Also in the basket? (optional)", choices = NULL, width = "100%",
+            options = list(placeholder = "Add a second product"))),
+        shiny::div(class = "form-row iq-rec-controls",
+          shiny::radioButtons(ns("rank"), "Rank by", inline = TRUE, choices = IQ_RANKS),
+          shiny::sliderInput(ns("min_orders"), "Orders together, at least", min = 0, max = 1000, value = 0, step = 50, ticks = FALSE)),
         shiny::uiOutput(ns("howto"))),
       shiny::div(class = "iq-rec-result", shiny::uiOutput(ns("receipt")))),
     iq_details("Show all matches and what the numbers mean",
@@ -22,7 +30,9 @@ mod_recommendations_server <- function(id, published) {
   shiny::moduleServer(id, function(input, output, session) {
     rules <- published$rules
     total <- published$rules_meta$baskets
-    products <- unique(rules[, .(product_code, product, baskets_with_product)])[order(-baskets_with_product)]
+    products <- unique(rules[pair == FALSE, .(product_code, product, baskets_with_product)])[order(-baskets_with_product)]
+    names_of <- c(stats::setNames(rules$with_product, rules$with_code), stats::setNames(products$product, products$product_code))
+    pairs <- data.table::as.data.table(do.call(rbind, strsplit(unique(rules[pair == TRUE, product_code]), "|", fixed = TRUE)))
     choices <- stats::setNames(products$product_code, iq_name(products$product))
     shiny::updateSelectizeInput(session, "product", choices = choices, selected = products$product_code[[1L]], server = TRUE)
 
@@ -37,35 +47,54 @@ mod_recommendations_server <- function(id, published) {
         shiny::updateSelectizeInput(session, "product", choices = choices, selected = input$pick, server = TRUE)
     })
 
-    # Ranked by confidence: the share of this product's baskets that also held the other item.
-    matches <- shiny::reactive(rules[product_code == shiny::req(input$product)][order(-confidence, -baskets_together)])
-    selected <- shiny::reactive(products[product_code == shiny::req(input$product)])
+    # The slider starts at the smallest count in the data, so its first position hides nothing.
+    lowest <- floor(min(rules$baskets_together) / 50) * 50
+    shiny::updateSliderInput(session, "min_orders", min = lowest, value = lowest)
+
+    # The second picker only offers products that have a two-product rule with the first one.
+    shiny::observeEvent(input$product, {
+      partners <- if (nrow(pairs)) sort(unique(c(pairs[V1 == input$product, V2], pairs[V2 == input$product, V1]))) else character()
+      partners <- partners[!is.na(names_of[partners])]
+      shiny::updateSelectizeInput(session, "second", server = TRUE, selected = "",
+        options = list(placeholder = if (length(partners)) "Add a second product" else "No common combos for this product"),
+        choices = c("None" = "", stats::setNames(partners, iq_name(names_of[partners]))))
+    })
+
+    # Same key as the mining code: codes sorted in C (radix) order, joined by "|".
+    basket <- shiny::reactive(paste(sort(c(shiny::req(input$product), input$second[nzchar(input$second)]), method = "radix"), collapse = "|"))
+    matches <- shiny::reactive({
+      rows <- rules[product_code == basket() & baskets_together >= (input$min_orders %||% 0)]
+      data.table::setorderv(rows, c(input$rank %||% "confidence", "baskets_together"), -1L)[]
+    })
 
     output$receipt <- shiny::renderUI({
       rows <- head(matches(), 20L)
-      p <- selected()
-      shiny::req(nrow(p) == 1L)
-      if (!nrow(rows)) return(iq_empty("No matches yet", "Nothing is bought with this product often enough to show."))
+      if (!nrow(rows)) return(iq_empty("No matches", "Nothing is bought with this often enough to show. Try a lower minimum."))
+      rank <- input$rank %||% "confidence"
+      figure <- switch(rank, lift = function(r) fmt_times(r$lift),
+        baskets_together = function(r) fmt_number(r$baskets_together), function(r) fmt_pct(r$confidence, 0))
+      lead <- switch(rank, lift = "more often than chance:", baskets_together = "orders also had", "of them also had")
+      both <- if (grepl("|", rows$product_code[[1L]], fixed = TRUE)) "all three" else "both"
       top <- rows[1L]
       rest <- rows[-1L]
-      shiny::tags$section(class = "iq-receipt", `aria-label` = paste("Bought with", iq_name(p$product)),
+      shiny::tags$section(class = "iq-receipt", `aria-label` = paste("Bought with", iq_name(top$product)),
         shiny::div(class = "iq-receipt-head",
-          shiny::h2(paste(fmt_number(p$baskets_with_product), "orders had"), shiny::strong(iq_name(p$product)))),
+          shiny::h2(paste(fmt_number(top$baskets_with_product), "orders had"), shiny::strong(iq_name(top$product)))),
         shiny::div(class = "iq-receipt-top",
           shiny::div(class = "iq-receipt-top-line",
             shiny::span(class = "iq-receipt-rank", "1"),
-            shiny::span(class = "iq-receipt-top-figure", fmt_pct(top$confidence, 0)),
-            shiny::span(class = "iq-receipt-top-name", shiny::span("of them also had"), iq_name(top$with_product))),
-          shiny::p(class = "iq-receipt-note", sprintf("%s orders had both, %s more often than if shoppers chose at random.",
-            fmt_number(top$baskets_together), fmt_times(top$lift)))),
+            shiny::span(class = "iq-receipt-top-figure", figure(top)),
+            shiny::span(class = "iq-receipt-top-name", shiny::span(lead), iq_name(top$with_product))),
+          shiny::p(class = "iq-receipt-note", sprintf("%s orders had %s, %s of them, %s more often than if shoppers chose at random.",
+            fmt_number(top$baskets_together), both, fmt_pct(top$confidence, 0), fmt_times(top$lift)))),
         if (nrow(rest)) shiny::tags$ol(start = 2, tabindex = "0", `aria-label` = "More items bought with it", lapply(seq_len(nrow(rest)), function(i) {
           r <- rest[i]
           shiny::tags$li(
             shiny::div(class = "iq-receipt-line",
               shiny::span(class = "iq-receipt-name", iq_name(r$with_product)),
               shiny::span(class = "iq-receipt-leader", `aria-hidden` = "true"),
-              shiny::span(class = "iq-receipt-figure", fmt_pct(r$confidence, 0))),
-            shiny::span(class = "iq-receipt-meta", paste(fmt_number(r$baskets_together), "orders had both")))
+              shiny::span(class = "iq-receipt-figure", figure(r))),
+            shiny::span(class = "iq-receipt-meta", paste(fmt_number(r$baskets_together), "orders had", both)))
         })),
         NULL)
     })

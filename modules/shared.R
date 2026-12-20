@@ -13,11 +13,13 @@ iq_load_published <- function(root = file.path(MBA_ROOT, "results", "published")
   quiet_read <- function(...) suppressWarnings(read(...))
   holdout <- quiet_read("holdout", "stability.csv")
   holdout[, result := iq_holdout_label(stability)]
+  rules <- quiet_read("recommendations", "rules.csv")
+  rules[, pair := grepl("|", product_code, fixed = TRUE)] # "A|B": a rule with two products on the "if" side
   list(
     dataset = jsonlite::read_json(path("dataset", "overview.json"), simplifyVector = TRUE),
     cleaning = quiet_read("dataset", "cleaning.csv"),
     top_products = quiet_read("dataset", "top-products.csv"),
-    rules = quiet_read("recommendations", "rules.csv"),
+    rules = rules,
     rules_meta = jsonlite::read_json(path("recommendations", "metadata.json")),
     summary = quiet_read("benchmark", "summary.csv"),
     correctness = quiet_read("benchmark", "correctness.csv"),

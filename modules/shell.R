@@ -35,14 +35,14 @@ iq_shell <- function(pages) {
       shiny::tags$link(rel = "preconnect", href = "https://fonts.gstatic.com", crossorigin = NA),
       shiny::tags$link(rel = "stylesheet", href = "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap"),
       shiny::tags$link(rel = "stylesheet", href = "https://cdn.jsdelivr.net/npm/lenis@1.3.30/dist/lenis.css"),
-      shiny::tags$link(rel = "stylesheet", href = "styles.css?v=24"),
+      shiny::tags$link(rel = "stylesheet", href = "styles.css?v=28"),
       # Motion libraries (pinned). The app works without them: motion.js checks they loaded.
       shiny::tags$script(src = "https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/gsap.min.js", defer = NA),
       shiny::tags$script(src = "https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/ScrollTrigger.min.js", defer = NA),
       shiny::tags$script(src = "https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/SplitText.min.js", defer = NA),
       shiny::tags$script(src = "https://cdn.jsdelivr.net/npm/lenis@1.3.30/dist/lenis.min.js", defer = NA),
       shiny::tags$script(src = "basketiq.js?v=13"),
-      shiny::tags$script(src = "motion.js?v=1", defer = NA)),
+      shiny::tags$script(src = "motion.js?v=2", defer = NA)),
     shiny::tags$a(class = "iq-skip", href = "#iq-main", "Skip to content"),
     shiny::tags$header(class = "iq-header",
       shiny::div(class = "iq-header-row",
@@ -52,5 +52,7 @@ iq_shell <- function(pages) {
         shiny::tags$button(id = "iq-theme", type = "button", class = "iq-icon-button", title = "Dark mode",
           `aria-label` = "Dark mode", `aria-pressed` = "false", iq_icon("moon")))),
     shiny::tags$main(id = "iq-main", tabindex = "-1", class = "iq-main",
-      do.call(shiny::tabsetPanel, c(list(id = "workspaces", type = "hidden", selected = "overview"), pages))))
+      do.call(shiny::tabsetPanel, c(list(id = "workspaces", type = "hidden", selected = "overview"), pages))),
+    shiny::tags$footer(class = "iq-footer", shiny::tags$nav(`aria-label` = "Project links",
+      Map(function(label, url) shiny::tags$a(href = url, target = "_blank", rel = "noopener", label), names(IQ_LINKS), IQ_LINKS))))
 }

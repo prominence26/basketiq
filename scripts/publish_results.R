@@ -2,7 +2,7 @@
 # which is tracked by git (the large run folders in results/benchmarks/ and results/holdout/ are not).
 #   results/published/benchmark/        timing, memory and correctness of the five algorithms
 #   results/published/dataset/          headline dataset numbers and the cleaning steps
-#   results/published/recommendations/  one-product rules with product names (full data, lowest support)
+#   results/published/recommendations/  one- and two-product rules with product names (full data, lowest support)
 #   results/published/holdout/          2009-10 rules re-measured on 2010-11, with product names
 # Usage: Rscript scripts/publish_results.R [path/to/benchmark-run-folder]
 source("global.R", encoding = "UTF-8")
@@ -40,19 +40,20 @@ write_json(list(source = data$source, raw = data$overview, baskets = data$transa
 write_csv(data$report, file.path(target, "cleaning.csv"))
 write_csv(head(data$frequency[order(-count)], 10L), file.path(target, "top-products.csv"))
 
-# Recommendations: one product -> one product rules from the full data at the lowest support.
+# Recommendations: one or two products -> one product, from the full data at the lowest support.
+# A two-product rule has product_code "A|B" (sorted codes) and product "NAME A + NAME B".
 benchmark <- readRDS(file.path(source_dir, "result.rds"))
 support <- min(benchmark$config$supports)
 rules <- benchmark$analysis[[config_key(1, support)]]$rules
 if (is.null(rules)) stop("The benchmark run has no rules for 100% of the data at ", support * 100, "% support.")
-rules <- rules[lhs_size == 1L & rhs_size == 1L & lift > 1]
-recs <- rules[, .(product_code = lhs, product = names_of[lhs], with_code = rhs, with_product = names_of[rhs],
+rules <- rules[lhs_size <= 2L & rhs_size == 1L & lift > 1]
+recs <- rules[, .(product_code = lhs, product = product_names(lhs), with_code = rhs, with_product = names_of[rhs],
   baskets_with_product = lhs_count, baskets_together = count, support, confidence, lift)]
 data.table::setorder(recs, product, -confidence)
 target <- fresh_dir("recommendations")
 write_csv(recs, file.path(target, "rules.csv"))
 write_json(list(source_run = basename(source_dir), fraction = 1, support = support, baskets = data$transaction_count,
-  products = data.table::uniqueN(recs$product_code), rules = nrow(recs)), file.path(target, "metadata.json"))
+  products = data.table::uniqueN(recs[!grepl("|", product_code, fixed = TRUE), product_code]), rules = nrow(recs)), file.path(target, "metadata.json"))
 
 # Hold-out: frozen 2009-10 rules re-measured on 2010-11.
 holdout <- data.table::fread(file.path(holdout_dir, "stability.csv"), encoding = "UTF-8")
